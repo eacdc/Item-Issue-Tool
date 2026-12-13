@@ -394,3 +394,25 @@ table.erp-grid tr.row-planned td:first-child { box-shadow: inset 3px 0 0 var(--o
 /* A grid showing at most N rows: the rest scroll inside it, header and totals fixed. */
 .grid-scroll { overflow-y: auto; overflow-x: hidden; border-bottom: 1px solid var(--line); }
 .grid-scroll table.erp-grid tfoot { position: sticky; bottom: 0; z-index: 2; }
+
+/* Too narrow for the grid's columns (tablet, phone): the grid scrolls sideways
+   and down inside its own box, its header and totals staying in view. */
+.grid-wide { overflow: auto; max-height: calc(100dvh - 150px); border: 1px solid var(--line); border-radius: 4px; overscroll-behavior-x: contain; }
+.grid-scroll.grid-wide { overflow-x: auto; }
+.grid-wide table.erp-grid tfoot { position: sticky; bottom: 0; z-index: 2; }
+
+/* Touch screens: larger text, taller rows and bigger tap targets. */
+@media (pointer: coarse) {
+  table.erp-grid { font-size: 13px; line-height: 18px; }
+  table.erp-grid th { font-size: 12px; line-height: 15px; padding: 6px 6px; }
+  table.erp-grid td { height: 34px; padding: 0 6px; }
+  table.erp-grid td.mono, table.erp-grid .mono { font-size: 12.5px; }
+  table.erp-grid tfoot td { height: 30px; font-size: 12.5px; }
+  table.erp-grid .btn { min-height: 28px; height: 28px; padding: 0 10px; font-size: 12.5px; line-height: 26px; }
+  table.erp-grid .badge, table.erp-grid .chip-muted { font-size: 11px; line-height: 16px; }
+  .filter-input { height: 32px; font-size: 13px !important; }
+  .filter-pop > summary { line-height: 28px; }
+  .icon-btn { width: 34px; height: 30px; }
+  .data-grid .pager .btn { min-height: 38px; height: 38px; padding: 0 14px; font-size: 14px; }
+  .data-grid .pager { flex-wrap: wrap; }
+}

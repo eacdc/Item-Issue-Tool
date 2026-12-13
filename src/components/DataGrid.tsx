@@ -16,7 +16,11 @@ export interface Column<T> {
   /** What the cell shows; defaults to the value. */
   render?: (row: T) => ReactNode;
   className?: string;
-  /** Relative column width. The grid always fits the window; long values are cut short with … and shown on hover. */
+  /**
+   * Relative column width. The grid fits the window while each unit gets about
+   * 7px with a mouse (14px on touch screens); narrower, it keeps those widths and scrolls
+   * sideways. Long values are cut short with … and shown on hover.
+   */
   width?: number;
   /** qty columns: the quantity with its unit, for the Kg total (sheets weighed). */
   qty?: (row: T) => QtyValue;
@@ -50,7 +54,7 @@ interface Props<T> {
 type Sort = { id: string; dir: 1 | -1 } | null;
 
 /** Default relative widths by data type. */
-const DEFAULT_WIDTH: Record<ColumnType, number> = { text: 7, number: 4, qty: 6.8, date: 6.5 };
+const DEFAULT_WIDTH: Record<ColumnType, number> = { text: 7, number: 4, qty: 6.8, date: 7 };
 
 /**
  * The table every tab uses. It always fits the window width (fixed column
@@ -89,6 +93,26 @@ export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, p
     return w.map((x) => `${((x / total) * 100).toFixed(3)}%`);
   }, [columns]);
 
+  // Narrow screens (tablets, phones): columns keep a readable width and the
+  // grid scrolls sideways inside its box, header and totals fixed, instead of
+  // squeezing every column into the window.
+  const boxRef = useRef<HTMLDivElement>(null);
+  const minWidth = useMemo(
+    () => Math.round(columns.reduce((s, c) => s + (c.width ?? DEFAULT_WIDTH[c.type]), 0) * pxPerUnit()),
+    [columns],
+  );
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const check = () => setWide(box.clientWidth > 0 && box.clientWidth < minWidth);
+    check();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(check);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [minWidth]);
+
   // maxRows: the scroll box is as tall as the header, maxRows body rows and the totals.
   const tableRef = useRef<HTMLTableElement>(null);
   const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
@@ -111,8 +135,12 @@ export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, p
           <button type="button" className="btn btn-small btn-ghost link" onClick={() => setFilters({})}>Clear filters</button>
         </div>
       )}
-      <div className={maxRows ? 'grid-scroll' : undefined} style={maxRows ? { maxHeight } : undefined}>
-        <table ref={tableRef} className={`erp-grid${onRowClick ? ' clickable' : ''}`}>
+      <div
+        ref={boxRef}
+        className={[maxRows ? 'grid-scroll' : '', wide ? 'grid-wide' : ''].join(' ').trim() || undefined}
+        style={maxRows ? { maxHeight } : undefined}
+      >
+        <table ref={tableRef} className={`erp-grid${onRowClick ? ' clickable' : ''}`} style={wide ? { minWidth } : undefined}>
           <colgroup>
             {columns.map((c, i) => <col key={c.id} style={{ width: widths[i] }} />)}
           </colgroup>
@@ -221,6 +249,12 @@ export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, p
       )}
     </div>
   );
+}
+
+/** Pixels per unit of relative column width below which the grid scrolls sideways: touch screens get readable columns; with a mouse only very narrow windows scroll. */
+function pxPerUnit(): number {
+  const coarse = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+  return coarse ? 14 : 7;
 }
 
 /** Kg totals to 2 decimals: grams are noise in a total. */
