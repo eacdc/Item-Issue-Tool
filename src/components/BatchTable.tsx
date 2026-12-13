@@ -65,6 +65,7 @@ export function BatchTable({ item, batches, selected, takenFrom, onSelect, direc
       onRowClick={onSelect}
       rowClassName={(b) => (selected !== null && sameBatch(selected, b.batchKey) ? 'selected' : undefined)}
       noun="batch"
+      uprightColumns={['grnDate', 'batchNo', 'supplierBatchNo', 'batchStock', 'stockUnit', 'warehouse', 'bin', 'taken']}
     />
   );
 }

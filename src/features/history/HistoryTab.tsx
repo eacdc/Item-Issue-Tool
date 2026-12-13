@@ -172,6 +172,7 @@ export function HistoryTab() {
           rowKey={(r) => r.key}
           pageSizes={PAGE_SIZES}
           noun="line"
+          uprightColumns={HISTORY_UPRIGHT}
           emptyText={rows.length ? 'No issue matches the search.' : 'No issues in this period.'}
         />
       )}
@@ -307,3 +308,6 @@ function LockIcon() {
     </svg>
   );
 }
+
+/** History on a tablet held upright: the issue, what went out and where to. */
+const HISTORY_UPRIGHT = ['issueNo', 'actions', 'issueDate', 'itemName', 'issueQty', 'stockUnit', 'jobName', 'department', 'batchNo'];

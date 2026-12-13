@@ -130,7 +130,8 @@ function PicklistLineGrid({ line }: { line: PicklistLine }) {
     qtyColumn<PicklistLine>('issued', 'Issued Qty', (l) => l.issued, (l) => l.item),
     qtyColumn<PicklistLine>('pending', 'Pending Qty', (l) => l.pending, (l) => l.item, { className: 'strong' }),
   ], []);
-  return <DataGrid rows={[line]} columns={columns} rowKey={(l) => l.picklistDetailId} rowClassName={() => 'selected'} noFilters noSummary />;
+  return <DataGrid rows={[line]} columns={columns} rowKey={(l) => l.picklistDetailId} rowClassName={() => 'selected'} noFilters noSummary
+    uprightColumns={['picklistNo', 'pwo', 'jobName', 'itemCode', 'quality', 'gsm', 'stockUnit', 'physical', 'required', 'issued', 'pending']} />;
 }
 
 function ConfirmSummary({ line, lines, details }: { line: PicklistLine; lines: DraftLine[]; details: IssueDetailsValue }) {

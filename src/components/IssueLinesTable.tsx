@@ -60,5 +60,13 @@ export function IssueLinesTable({ lines, context, onRemove, disabled }: Props) {
       : []),
   ], [context, onRemove, disabled]);
 
-  return <DataGrid rows={lines} columns={columns} rowKey={(l) => l.key} noun="line" />;
+  return (
+    <DataGrid
+      rows={lines}
+      columns={columns}
+      rowKey={(l) => l.key}
+      noun="line"
+      uprightColumns={['process', 'machine', 'itemCode', 'itemName', 'issueQty', 'stockUnit', 'batchNo', 'warehouse', 'bin', 'delete']}
+    />
+  );
 }

@@ -49,9 +49,17 @@ interface Props<T> {
   noFilters?: boolean;
   /** Show at most this many rows; the rest scroll inside the grid, under its fixed header and totals. */
   maxRows?: number;
+  /**
+   * The columns (by id) a narrow screen, such as a tablet held upright, shows;
+   * a link above the grid shows the rest. None: every column, always.
+   */
+  uprightColumns?: string[];
 }
 
 type Sort = { id: string; dir: 1 | -1 } | null;
+
+/** Narrower than this (a tablet held upright, a phone), a grid with upright columns shows only those. */
+const UPRIGHT_WIDTH = 900;
 
 /**
  * The table every tab uses. Every column is always visible: the window width
@@ -63,7 +71,7 @@ type Sort = { id: string; dir: 1 | -1 } | null;
  * (sheets weighed in; Nos, Ltr, Mtr and other units left out). Filters and
  * totals always cover every matching row, not just the page.
  */
-export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, pageSizes, emptyText, noun = 'row', noSummary, noFilters, maxRows }: Props<T>) {
+export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, pageSizes, emptyText, noun = 'row', noSummary, noFilters, maxRows, uprightColumns }: Props<T>) {
   const [filters, setFilters] = useState<Record<string, FilterValue>>({});
   const [sort, setSort] = useState<Sort>(null);
   const [pageSize, setPageSize] = useState(pageSizes?.[0] ?? Infinity);
@@ -101,12 +109,23 @@ export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, p
     ro.observe(box);
     return () => ro.disconnect();
   }, []);
+  // A tablet held upright (or a phone): only the main columns, unless asked for all.
+  const [showAll, setShowAll] = useState(false);
+  const narrow = boxWidth > 0 && boxWidth < UPRIGHT_WIDTH;
+  const visible = useMemo(() => {
+    if (!narrow || showAll || !uprightColumns?.length) return columns;
+    const keep = new Set(uprightColumns);
+    const out = columns.filter((c) => keep.has(c.id));
+    return out.length ? out : columns;
+  }, [narrow, showAll, uprightColumns, columns]);
+  const hiddenCount = narrow && uprightColumns?.length ? columns.length - columns.filter((c) => uprightColumns.includes(c.id)).length : 0;
+
   const [widths, setWidths] = useState<number[] | null>(null);
   useLayoutEffect(() => {
     const table = tableRef.current;
     if (!table || !boxWidth) return;
-    setWidths(allocateWidths(measureColumns(table, columns, filtered), boxWidth));
-  }, [boxWidth, columns, filtered]);
+    setWidths(allocateWidths(measureColumns(table, visible, filtered), boxWidth));
+  }, [boxWidth, visible, filtered]);
 
   // maxRows: the scroll box is as tall as the header, maxRows body rows and the totals.
   const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
@@ -115,7 +134,7 @@ export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, p
     if (!maxRows || !table) return;
     const rowH = table.tBodies[0]?.rows[0]?.offsetHeight || 20;
     setMaxHeight((table.tHead?.offsetHeight ?? 0) + rowH * maxRows + (table.tFoot?.offsetHeight ?? 0) + 1);
-  }, [maxRows, shown.length, columns, noSummary, noFilters, widths]);
+  }, [maxRows, shown.length, visible, noSummary, noFilters, widths]);
 
   const setFilter = (id: string, f: FilterValue) => setFilters((s) => ({ ...s, [id]: f }));
   const toggleSort = (id: string) =>
@@ -129,20 +148,28 @@ export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, p
           <button type="button" className="btn btn-small btn-ghost link" onClick={() => setFilters({})}>Clear filters</button>
         </div>
       )}
+      {hiddenCount > 0 && (
+        <div className="filter-note">
+          {showAll ? `All ${columns.length} columns.` : `Main ${visible.length} of ${columns.length} columns.`}{' '}
+          <button type="button" className="btn btn-small btn-ghost link" onClick={() => setShowAll((v) => !v)}>
+            {showAll ? 'Show fewer columns' : 'Show all columns'}
+          </button>
+        </div>
+      )}
       <div
         ref={boxRef}
         className={maxRows ? 'grid-scroll' : undefined}
         style={maxRows ? { maxHeight } : undefined}
       >
         <table ref={tableRef} className={`erp-grid${onRowClick ? ' clickable' : ''}`}>
-          {widths && widths.length === columns.length && (
+          {widths && widths.length === visible.length && (
             <colgroup>
-              {columns.map((c, i) => <col key={c.id} style={{ width: `${((widths[i]! / boxWidth) * 100).toFixed(3)}%` }} />)}
+              {visible.map((c, i) => <col key={c.id} style={{ width: `${((widths[i]! / boxWidth) * 100).toFixed(3)}%` }} />)}
             </colgroup>
           )}
           <thead>
             <tr>
-              {columns.map((c) => {
+              {visible.map((c) => {
                 const sortable = c.filterable !== false;
                 const dir = sort?.id === c.id ? sort.dir : 0;
                 return (
@@ -161,7 +188,7 @@ export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, p
             </tr>
             {!noFilters && (
               <tr className="filter-row">
-                {columns.map((c) => (
+                {visible.map((c) => (
                   <th key={c.id}>
                     {c.filterable !== false && (
                       <FilterInput type={c.type} header={c.header} value={filters[c.id] ?? emptyFilter(c.type)} onChange={(f) => setFilter(c.id, f)} />
@@ -189,7 +216,7 @@ export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, p
                     : undefined
                 }
               >
-                {columns.map((c) => (
+                {visible.map((c) => (
                   <td
                     key={c.id}
                     className={[c.className, isNumeric(c.type) ? 'num' : ''].filter(Boolean).join(' ') || undefined}
@@ -202,7 +229,7 @@ export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, p
             ))}
             {!shown.length && (
               <tr>
-                <td colSpan={columns.length} className="empty">
+                <td colSpan={visible.length} className="empty">
                   {rows.length && anyFilter ? 'No row matches the filters.' : emptyText ?? 'Nothing to show.'}
                 </td>
               </tr>
@@ -211,7 +238,7 @@ export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, p
           {!noSummary && filtered.length > 0 && (
             <tfoot>
               <tr className="summary-row">
-                {columns.map((c, i) => (
+                {visible.map((c, i) => (
                   <td key={c.id} className={isNumeric(c.type) ? 'num' : undefined}>
                     {i === 0 ? (
                       <span className="summary-count">

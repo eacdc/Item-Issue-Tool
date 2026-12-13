@@ -532,6 +532,7 @@ function DirectItemGrid({ content, noJob, scope, selected, onSelect, refreshKey,
         pageSizes={rows.length > 1000 ? [1000, 5000] : undefined}
         maxRows={10}
         noun="item"
+        uprightColumns={['type', 'itemCode', 'itemName', 'gsm', 'stockUnit', 'physical', 'free', 'issueQty']}
         emptyText={hint}
       />
     </section>

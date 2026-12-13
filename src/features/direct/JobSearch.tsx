@@ -184,6 +184,7 @@ export function JobSearch({ onSelect }: { onSelect: (content: JobContent, item: 
           rowClassName={(r) => ((r.item?.issued ?? 0) > 0 ? 'row-started' : undefined)}
           pageSizes={[30, 100, 500]}
           noun="row"
+          uprightColumns={['jobCardNo', 'jobName', 'contentName', 'client', 'itemCode', 'pendQty', 'pendKg', 'status']}
           emptyText="No job content matches."
         />
       )}

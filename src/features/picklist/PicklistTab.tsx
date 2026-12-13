@@ -174,6 +174,7 @@ function PicklistList({ onSelect, version }: { onSelect: (line: PicklistLine) =>
           onRowClick={showClosed ? undefined : onSelect}
           pageSizes={PAGE_SIZES}
           noun="line"
+          uprightColumns={PICKLIST_UPRIGHT}
           emptyText={showClosed ? 'No closed picklist lines match.' : 'No open picklist lines match.'}
         />
       )}
@@ -252,3 +253,6 @@ function CloseLineDialog({ line, writesEnabled, onClose }: { line: PicklistLine;
     </Modal>
   );
 }
+
+/** Picklist lines on a tablet held upright: which picklist and job, which item, what is left to issue. */
+const PICKLIST_UPRIGHT = ['picklistNo', 'pwo', 'jobName', 'itemCode', 'quality', 'gsm', 'pending', 'stockUnit', 'closed', 'actions'];
