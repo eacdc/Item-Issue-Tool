@@ -35,7 +35,7 @@ export function numberColumn<T>(id: string, header: string, value: (row: T) => n
 }
 
 export function dateColumn<T>(id: string, header: string, value: (row: T) => string | null | undefined, extra: Partial<Column<T>> = {}): Column<T> {
-  return { id, header, type: 'date', value, render: (r) => <span className="nowrap">{formatDate(value(r))}</span>, ...extra };
+  return { id, header, type: 'date', value, render: (r) => formatDate(value(r)), ...extra };
 }
 
 type ItemField = 'group' | 'code' | 'name' | 'quality' | 'gsm' | 'sizeW' | 'sizeL' | 'manufacturer' | 'certification' | 'unit';

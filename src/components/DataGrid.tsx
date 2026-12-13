@@ -5,6 +5,7 @@ import {
 } from '../lib/grid';
 import { formatDate } from '../lib/format';
 import { formatQty } from '../lib/quantity';
+import { allocateWidths, type ColumnNeed } from '../lib/columnWidths';
 
 export interface Column<T> {
   id: string;
@@ -17,9 +18,8 @@ export interface Column<T> {
   render?: (row: T) => ReactNode;
   className?: string;
   /**
-   * Relative column width. The grid fits the window while each unit gets about
-   * 7px with a mouse (14px on touch screens); narrower, it keeps those widths and scrolls
-   * sideways. Long values are cut short with … and shown on hover.
+   * Not used for sizing any more: every column's width follows its widest
+   * text (see allocateWidths). Kept so the column lists need not change.
    */
   width?: number;
   /** qty columns: the quantity with its unit, for the Kg total (sheets weighed). */
@@ -53,12 +53,10 @@ interface Props<T> {
 
 type Sort = { id: string; dir: 1 | -1 } | null;
 
-/** Default relative widths by data type. */
-const DEFAULT_WIDTH: Record<ColumnType, number> = { text: 7, number: 4, qty: 6.8, date: 7 };
-
 /**
- * The table every tab uses. It always fits the window width (fixed column
- * widths, compact rows, long values cut short with … and shown on hover), and
+ * The table every tab uses. Every column is always visible: the window width
+ * is shared in proportion to each column's widest text and long text wraps
+ * (see allocateWidths), and
  * its header and filter row stay at the top while the page scrolls. A filter
  * under each header matches its data type, a header click sorts, and the
  * totals row gives the row count and, for quantity columns, the total in Kg
@@ -87,41 +85,37 @@ export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, p
   const shown = Number.isFinite(pageSize) ? filtered.slice((current - 1) * pageSize, current * pageSize) : filtered;
   const anyFilter = columns.some((c) => isActive(filters[c.id]));
 
-  const widths = useMemo(() => {
-    const w = columns.map((c) => c.width ?? DEFAULT_WIDTH[c.type]);
-    const total = w.reduce((a, b) => a + b, 0);
-    return w.map((x) => `${((x / total) * 100).toFixed(3)}%`);
-  }, [columns]);
-
-  // Narrow screens (tablets, phones): columns keep a readable width and the
-  // grid scrolls sideways inside its box, header and totals fixed, instead of
-  // squeezing every column into the window.
+  // Every column is visible: the grid's width is shared between the columns
+  // in proportion to each one's widest text (all matching rows, not just the
+  // page, so widths do not jump between pages), and long text wraps.
   const boxRef = useRef<HTMLDivElement>(null);
-  const minWidth = useMemo(
-    () => Math.round(columns.reduce((s, c) => s + (c.width ?? DEFAULT_WIDTH[c.type]), 0) * pxPerUnit()),
-    [columns],
-  );
-  const [wide, setWide] = useState(false);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const [boxWidth, setBoxWidth] = useState(0);
   useLayoutEffect(() => {
     const box = boxRef.current;
     if (!box) return;
-    const check = () => setWide(box.clientWidth > 0 && box.clientWidth < minWidth);
+    const check = () => setBoxWidth(box.clientWidth);
     check();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(check);
     ro.observe(box);
     return () => ro.disconnect();
-  }, [minWidth]);
+  }, []);
+  const [widths, setWidths] = useState<number[] | null>(null);
+  useLayoutEffect(() => {
+    const table = tableRef.current;
+    if (!table || !boxWidth) return;
+    setWidths(allocateWidths(measureColumns(table, columns, filtered), boxWidth));
+  }, [boxWidth, columns, filtered]);
 
   // maxRows: the scroll box is as tall as the header, maxRows body rows and the totals.
-  const tableRef = useRef<HTMLTableElement>(null);
   const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
   useLayoutEffect(() => {
     const table = tableRef.current;
     if (!maxRows || !table) return;
     const rowH = table.tBodies[0]?.rows[0]?.offsetHeight || 20;
     setMaxHeight((table.tHead?.offsetHeight ?? 0) + rowH * maxRows + (table.tFoot?.offsetHeight ?? 0) + 1);
-  }, [maxRows, shown.length, columns, noSummary, noFilters]);
+  }, [maxRows, shown.length, columns, noSummary, noFilters, widths]);
 
   const setFilter = (id: string, f: FilterValue) => setFilters((s) => ({ ...s, [id]: f }));
   const toggleSort = (id: string) =>
@@ -137,13 +131,15 @@ export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, p
       )}
       <div
         ref={boxRef}
-        className={[maxRows ? 'grid-scroll' : '', wide ? 'grid-wide' : ''].join(' ').trim() || undefined}
+        className={maxRows ? 'grid-scroll' : undefined}
         style={maxRows ? { maxHeight } : undefined}
       >
-        <table ref={tableRef} className={`erp-grid${onRowClick ? ' clickable' : ''}`} style={wide ? { minWidth } : undefined}>
-          <colgroup>
-            {columns.map((c, i) => <col key={c.id} style={{ width: widths[i] }} />)}
-          </colgroup>
+        <table ref={tableRef} className={`erp-grid${onRowClick ? ' clickable' : ''}`}>
+          {widths && widths.length === columns.length && (
+            <colgroup>
+              {columns.map((c, i) => <col key={c.id} style={{ width: `${((widths[i]! / boxWidth) * 100).toFixed(3)}%` }} />)}
+            </colgroup>
+          )}
           <thead>
             <tr>
               {columns.map((c) => {
@@ -251,10 +247,82 @@ export function DataGrid<T>({ rows, columns, rowKey, onRowClick, rowClassName, p
   );
 }
 
-/** Pixels per unit of relative column width below which the grid scrolls sideways: touch screens get readable columns; with a mouse only very narrow windows scroll. */
-function pxPerUnit(): number {
-  const coarse = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
-  return coarse ? 14 : 7;
+/** The text a cell shows, for sizing its column. */
+function cellText<T>(c: Column<T>, r: T): string {
+  const v = c.value(r);
+  if (v === null || v === undefined) return '';
+  if (c.type === 'date') return formatDate(String(v));
+  return isNumeric(c.type) && typeof v === 'number' ? formatQty(v) : String(v);
+}
+
+const textWidths = new Map<string, number>();
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+
+/** Width of the text in the font, cached: grids re-measure on every filter. */
+function textWidth(text: string, font: string): number {
+  if (!text) return 0;
+  const key = `${font}|${text}`;
+  let w = textWidths.get(key);
+  if (w === undefined) {
+    if (measureCtx === undefined) measureCtx = document.createElement('canvas').getContext('2d');
+    if (!measureCtx) return text.length * 7;
+    measureCtx.font = font;
+    w = measureCtx.measureText(text).width;
+    if (textWidths.size > 50000) textWidths.clear();
+    textWidths.set(key, w);
+  }
+  return w;
+}
+
+function fontOf(el: Element): string {
+  const s = getComputedStyle(el);
+  return `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+}
+
+function paddingOf(el: Element): number {
+  const s = getComputedStyle(el);
+  return (parseFloat(s.paddingLeft) || 0) + (parseFloat(s.paddingRight) || 0) + 2;
+}
+
+/**
+ * Each column's widest text and longest word, in the fonts the grid draws them
+ * with (read from the first header and body cells). Columns without text (row
+ * actions) take the width their content draws at.
+ */
+function measureColumns<T>(table: HTMLTableElement, columns: Column<T>[], rows: T[]): ColumnNeed[] {
+  const heads = table.tHead?.rows[0]?.cells;
+  const body = table.tBodies[0];
+  const first = body?.rows[0]?.cells.length === columns.length ? body.rows[0].cells : null;
+  return columns.map((c, i) => {
+    const th = heads?.[i];
+    const td = first?.[i];
+    const headFont = th ? fontOf(th) : '600 11px sans-serif';
+    const headPad = th ? paddingOf(th) : 10;
+    const headWord = Math.max(0, ...c.header.split(/\s+/).map((w) => textWidth(w, headFont))) + headPad;
+    if (c.filterable === false) {
+      let drawn = 0;
+      for (const tr of Array.from(body?.rows ?? [])) {
+        const content = tr.cells[i]?.firstElementChild;
+        if (content) drawn = Math.max(drawn, content.getBoundingClientRect().width);
+      }
+      return { max: 0, min: 0, fixed: Math.max(headWord, drawn + (td ? paddingOf(td) : 10)) };
+    }
+    const font = td ? fontOf(td) : headFont.replace(/^(\S+) \S+/, '$1 400');
+    const pad = td ? paddingOf(td) : 10;
+    let max = 0;
+    let min = 0;
+    const seen = new Set<string>();
+    for (const r of rows) {
+      const text = cellText(c, r);
+      if (!text || seen.has(text)) continue;
+      seen.add(text);
+      max = Math.max(max, textWidth(text, font));
+      for (const word of text.split(/\s+/)) {
+        for (const piece of word.split(BREAK_AFTER)) min = Math.max(min, textWidth(piece, font));
+      }
+    }
+    return { max: Math.max(max + pad, headWord), min: Math.max(min + pad, headWord) };
+  });
 }
 
 /** Kg totals to 2 decimals: grams are noise in a total. */
@@ -273,7 +341,17 @@ function isNumeric(type: ColumnType) {
 function defaultCell<T>(c: Column<T>, r: T): ReactNode {
   const v = c.value(r);
   if (v === null || v === undefined) return '';
-  return isNumeric(c.type) && typeof v === 'number' ? formatQty(v) : String(v);
+  if (isNumeric(c.type) && typeof v === 'number') return formatQty(v);
+  return withBreaks(c.type === 'date' ? formatDate(String(v)) : String(v));
+}
+
+/** Codes such as IS2213/26-27 or J09213_26_27 may wrap after / and _ (and nowhere else inside them). */
+const BREAK_AFTER = /(?<=[/_])/;
+
+function withBreaks(text: string): ReactNode {
+  const parts = text.split(BREAK_AFTER);
+  if (parts.length < 2) return text;
+  return parts.map((p, i) => (i ? [<wbr key={i} />, p] : p));
 }
 
 /** The full value on hover, since cells are cut short to fit. */

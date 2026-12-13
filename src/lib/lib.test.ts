@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatQty, parseQuantity, qtyWithUnit, sanitizeQuantityInput } from './quantity';
 import { addLine, batchLeft, linesOverBatch, remaining, removeLine, toRequestLines, totalFor, totalsByUnit, type DraftLine } from './lines';
 import { newRequestId } from './uuid';
+import { allocateWidths } from './columnWidths';
 import type { Batch } from '../api/types';
 
 const sheet = { itemId: 9409, itemCode: 'P02621', itemName: 'SBS', itemGroupId: 14, stockUnit: 'Sheet' };
@@ -101,5 +102,31 @@ describe('lines with a process and machine (direct issue)', () => {
     expect(req[0]).toMatchObject({ processId: 10337, machineId: 14, quantity: 15 });
     expect(req[1]).toMatchObject({ processId: 10401, machineId: 14, quantity: 3 });
     expect(toRequestLines(addLine([], sheet, b, 1))[0]).not.toHaveProperty('processId');
+  });
+});
+
+describe('allocateWidths', () => {
+  const sum = (a: number[]) => a.reduce((s, x) => s + x, 0);
+  it('shares the width in proportion to the widest text when everything fits', () => {
+    const w = allocateWidths([{ max: 100, min: 50 }, { max: 50, min: 20 }, { max: 50, min: 30 }], 400);
+    expect(w).toEqual([200, 100, 100]);
+  });
+  it('never gives a column less than its longest word while the words fit', () => {
+    const w = allocateWidths([{ max: 900, min: 60 }, { max: 40, min: 40 }, { max: 60, min: 30 }], 300);
+    expect(w[1]).toBe(40);
+    expect(w[2]).toBe(30);
+    expect(sum(w)).toBeCloseTo(300);
+    expect(w[0]).toBeCloseTo(230);
+  });
+  it('still follows the widest text when even the longest words cannot fit', () => {
+    const w = allocateWidths([{ max: 300, min: 100 }, { max: 100, min: 30 }, { max: 100, min: 30 }], 100);
+    expect(w[1]).toBeCloseTo(w[2]!);
+    expect(w[0]!).toBeGreaterThan(w[1]!);
+    expect(w[1]!).toBeLessThanOrEqual(30);
+    expect(w.reduce((s, x) => s + x, 0)).toBeCloseTo(100);
+  });
+  it('keeps fixed columns as they are', () => {
+    const w = allocateWidths([{ max: 0, min: 0, fixed: 40 }, { max: 100, min: 10 }, { max: 100, min: 10 }], 240);
+    expect(w).toEqual([40, 100, 100]);
   });
 });
